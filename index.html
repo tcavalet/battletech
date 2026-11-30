@@ -41,11 +41,21 @@
     };
   </script>
 
-  <!-- Rolled Blueprint Canvas Unspooling Styles -->
+  <!-- 3D 4-Panel Origami / Map-Fold Blueprint Datasheet Styles -->
   <style>
-    /* Subtle dimming of base card while blueprint is unrolled */
+    /* Elevate active card slightly above neighbors so 3D swinging paper never clips */
+    .dossier-card {
+      position: relative;
+      z-index: 1;
+    }
+
+    .dossier-card.dossier-active {
+      z-index: 30;
+    }
+
+    /* Subtle dimming of base card while blueprint is unfolded */
     .dossier-base {
-      transition: filter 180ms ease-out, transform 180ms ease-out, border-color 150ms ease;
+      transition: filter 100ms ease-out, transform 100ms ease-out, border-color 150ms ease;
     }
 
     .dossier-card.dossier-active .dossier-base {
@@ -53,16 +63,16 @@
       transform: scale(0.992);
     }
 
-    /* Overlay container pinned cleanly inside the card bounds */
+    /* Overlay container pinned to card bounds; visible overflow lets 3D folds swing cleanly */
     .dossier-overlay {
       position: absolute;
       inset: 0;
       z-index: 20;
       border-radius: 0.75rem;
-      overflow: hidden;
+      overflow: visible;
       pointer-events: none;
       visibility: hidden;
-      transition: visibility 0s linear 360ms;
+      transition: visibility 0s linear 225ms;
     }
 
     .dossier-overlay.is-open {
@@ -71,92 +81,307 @@
       transition: visibility 0s linear 0s;
     }
 
-    /* Soft dark veil over the card behind the blueprint */
+    /* Soft dark veil strictly clipped to the card's rounded corners */
     .dossier-backdrop {
       position: absolute;
       inset: 0;
-      background: rgba(5, 11, 20, 0.64);
+      border-radius: 0.75rem;
+      background: rgba(5, 11, 20, 0.66);
       backdrop-filter: blur(1.5px);
       -webkit-backdrop-filter: blur(1.5px);
       opacity: 0;
       will-change: opacity;
-      transition: opacity 160ms ease-in 180ms;
+      transition: opacity 75ms ease-in 140ms;
     }
 
     .dossier-overlay.is-open .dossier-backdrop {
       opacity: 1;
-      transition: opacity 160ms ease-out 0ms;
+      transition: opacity 75ms ease-out 0ms;
     }
 
-    /* Stage padding gives room for the natural tilted blueprint silhouette */
+    /* 3D Perspective stage */
     .dossier-stage {
       position: relative;
       z-index: 1;
       height: 100%;
       width: 100%;
-      padding: 0.9rem 0.85rem;
-      display: flex;
-      flex-direction: column;
+      padding: 0.85rem;
+      perspective: 1400px;
+      perspective-origin: 50% 45%;
     }
 
-    /* Whole rolled blueprint sits at a subtle, natural desk angle */
-    .dossier-scroll-wrap {
+    /* Whole folded packet settles onto the desk at a subtle randomized angle */
+    .dossier-origami-wrap {
+      --tilt-open: -0.75deg;
+      --tilt-closed: -1.85deg;
       position: relative;
-      flex: 1;
-      min-height: 0;
-      display: flex;
-      flex-direction: column;
-      opacity: 0;
-      transform: translateY(-7px) rotate(-2.2deg);
-      transform-origin: center top;
-      will-change: opacity, transform;
-      transition:
-        opacity 120ms ease-in 220ms,
-        transform 150ms ease-in 200ms;
-    }
-
-    .dossier-overlay.is-open .dossier-scroll-wrap {
-      opacity: 1;
-      transform: translateY(0) rotate(-1.15deg);
-      transition:
-        opacity 110ms ease-out 0ms,
-        transform 240ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
-    }
-
-    /* Alternate the natural tilt slightly on even cards so the grid feels organic */
-    .dossier-card:nth-child(even) .dossier-scroll-wrap {
-      transform: translateY(-7px) rotate(2deg);
-    }
-
-    .dossier-card:nth-child(even) .dossier-overlay.is-open .dossier-scroll-wrap {
-      transform: translateY(0) rotate(0.95deg);
-    }
-
-    /* Track holding the unrolling blueprint sheet */
-    .dossier-scroll-track {
-      position: relative;
-      flex: 1;
-      min-height: 0;
-      filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.48));
-    }
-
-    /* Animated unspool reveal mask */
-    .dossier-sheet-clip {
-      position: relative;
+      width: 100%;
       height: 100%;
-      will-change: clip-path;
-      clip-path: inset(0 0 100% 0);
-      transition: clip-path 240ms cubic-bezier(0.4, 0, 0.2, 1) 0ms;
+      transform-style: preserve-3d;
+      transform-origin: 25% 25%;
+      will-change: opacity, transform;
+      opacity: 0;
+      transform: translate3d(0, -10px, 0) scale(0.93) rotate(var(--tilt-closed));
+      transition:
+        opacity 75ms ease-in 140ms,
+        transform 75ms ease-in 140ms;
     }
 
-    .dossier-overlay.is-open .dossier-sheet-clip {
-      clip-path: inset(0 0 0% 0);
-      transition: clip-path 320ms cubic-bezier(0.22, 1, 0.36, 1) 35ms;
+    .dossier-overlay.is-open .dossier-origami-wrap {
+      opacity: 1;
+      transform: translate3d(0, 0, 0) scale(1) rotate(var(--tilt-open));
+      transition:
+        opacity 75ms cubic-bezier(0.22, 1, 0.36, 1) 0ms,
+        transform 75ms cubic-bezier(0.22, 1, 0.36, 1) 0ms;
     }
 
-    /* Clean Tilted Blueprint Sheet */
+    /* =========================================================================
+       NESTED 4-QUADRANT 3D ORIGAMI TREE (ZERO Z-INTERSECTION)
+       Q1 (Top-Left anchor)
+        ├── Q2 (Top-Right, folds forward over Q1 via rotateY -178deg -> 0deg)
+        └── Q3 (Bottom-Left, folds backward behind Q1 via rotateX -178deg -> 0deg)
+             └── Q4 (Bottom-Right, folds backward behind Q3 via rotateY 178deg -> 0deg)
+       ========================================================================= */
+
+    .origami-q1 {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 50%;
+      height: 50%;
+      transform-style: preserve-3d;
+    }
+
+    .origami-q2 {
+      position: absolute;
+      top: 0;
+      left: 100%;
+      width: 100%;
+      height: 100%;
+      transform-origin: left center;
+      transform-style: preserve-3d;
+      will-change: transform;
+      transform: rotateY(-178deg);
+      /* Closing: Q2 folds forward over Q1 last to seal packet */
+      transition: transform 85ms cubic-bezier(0.45, 0, 0.75, 0.9) 95ms;
+    }
+
+    .dossier-overlay.is-open .origami-q2 {
+      transform: rotateY(0deg);
+      /* Opening: Q2 unfolds right first */
+      transition: transform 110ms cubic-bezier(0.2, 0.85, 0.3, 1.02) 15ms;
+    }
+
+    .origami-q3 {
+      position: absolute;
+      top: 100%;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      transform-origin: center top;
+      transform-style: preserve-3d;
+      will-change: transform;
+      transform: rotateX(-178deg);
+      /* Closing: Q3 folds back up behind Q1 second */
+      transition: transform 85ms cubic-bezier(0.45, 0, 0.75, 0.9) 55ms;
+    }
+
+    .dossier-overlay.is-open .origami-q3 {
+      transform: rotateX(0deg);
+      /* Opening: Q3 unfolds downward second */
+      transition: transform 110ms cubic-bezier(0.2, 0.85, 0.3, 1.02) 65ms;
+    }
+
+    .origami-q4 {
+      position: absolute;
+      top: 0;
+      left: 100%;
+      width: 100%;
+      height: 100%;
+      transform-origin: left center;
+      transform-style: preserve-3d;
+      will-change: transform;
+      transform: rotateY(178deg);
+      /* Closing: Q4 folds back behind Q3 first */
+      transition: transform 85ms cubic-bezier(0.45, 0, 0.75, 0.9) 15ms;
+    }
+
+    .dossier-overlay.is-open .origami-q4 {
+      transform: rotateY(0deg);
+      /* Opening: Q4 unfolds right last */
+      transition: transform 110ms cubic-bezier(0.2, 0.85, 0.3, 1.02) 115ms;
+    }
+
+    /* =========================================================================
+       TWO-SIDED PAPER FACES & SEAMLESS 200%x200% VIEWPORT SLICING
+       ========================================================================= */
+
+    .origami-face {
+      position: absolute;
+      inset: 0;
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      overflow: hidden;
+    }
+
+    .origami-face-front {
+      transform: translateZ(0.4px);
+      box-shadow: 0 12px 24px rgba(0, 0, 0, 0.42);
+    }
+
+    /* Dynamic fold-crease shading overlays on folding quadrants (fade to 0 when flat) */
+    .origami-q2 > .origami-face-front::after,
+    .origami-q3 > .origami-face-front::after,
+    .origami-q4 > .origami-face-front::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0.95;
+      will-change: opacity;
+    }
+
+    /* Q2 vertical center fold shadow */
+    .origami-q2 > .origami-face-front::after {
+      background: linear-gradient(
+        90deg,
+        rgba(2, 10, 22, 0.65) 0%,
+        rgba(2, 10, 22, 0.22) 10%,
+        rgba(2, 10, 22, 0.04) 36%,
+        transparent 62%
+      );
+      transition: opacity 85ms ease-in 95ms;
+    }
+
+    .dossier-overlay.is-open .origami-q2 > .origami-face-front::after {
+      opacity: 0;
+      transition: opacity 110ms ease-out 15ms;
+    }
+
+    /* Q3 horizontal center fold shadow */
+    .origami-q3 > .origami-face-front::after {
+      background: linear-gradient(
+        180deg,
+        rgba(2, 10, 22, 0.68) 0%,
+        rgba(2, 10, 22, 0.24) 10%,
+        rgba(2, 10, 22, 0.04) 36%,
+        transparent 62%
+      );
+      transition: opacity 85ms ease-in 55ms;
+    }
+
+    .dossier-overlay.is-open .origami-q3 > .origami-face-front::after {
+      opacity: 0;
+      transition: opacity 110ms ease-out 65ms;
+    }
+
+    /* Q4 intersection crease shadow (top + left folds) */
+    .origami-q4 > .origami-face-front::after {
+      background:
+        linear-gradient(
+          90deg,
+          rgba(2, 10, 22, 0.6) 0%,
+          rgba(2, 10, 22, 0.18) 10%,
+          transparent 48%
+        ),
+        linear-gradient(
+          180deg,
+          rgba(2, 10, 22, 0.6) 0%,
+          rgba(2, 10, 22, 0.18) 10%,
+          transparent 48%
+        );
+      transition: opacity 85ms ease-in 15ms;
+    }
+
+    .dossier-overlay.is-open .origami-q4 > .origami-face-front::after {
+      opacity: 0;
+      transition: opacity 110ms ease-out 115ms;
+    }
+
+    /* Seamless un-sliced full-size blueprint sheet that fades in right as Q4 lands */
+    .dossier-flat-sheet {
+      position: absolute;
+      inset: 0;
+      z-index: 5;
+      transform: translateZ(1px);
+      opacity: 0;
+      pointer-events: none;
+      will-change: opacity;
+      transition: opacity 25ms linear 0ms;
+    }
+
+    .dossier-overlay.is-open .dossier-flat-sheet {
+      opacity: 1;
+      pointer-events: auto;
+      transition: opacity 55ms ease-out 210ms;
+    }
+
+    /* Subtle blueprint scrollbar for long lore on narrow screens */
+    .dossier-lore-scroll {
+      scrollbar-width: thin;
+      scrollbar-color: rgba(147, 197, 253, 0.38) transparent;
+    }
+
+    .dossier-lore-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+
+    .dossier-lore-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .dossier-lore-scroll::-webkit-scrollbar-thumb {
+      background-color: rgba(147, 197, 253, 0.34);
+      border-radius: 9999px;
+    }
+
+    /* Reverse side of matte blueprint paper */
+    .origami-face-back {
+      background-color: #082442;
+      background-image:
+        radial-gradient(rgba(186, 230, 253, 0.055) 1px, transparent 0),
+        linear-gradient(rgba(186, 230, 253, 0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(186, 230, 253, 0.045) 1px, transparent 1px),
+        linear-gradient(155deg, #0b2e52 0%, #08223d 55%, #061b31 100%);
+      background-size: 12px 12px, 24px 24px, 24px 24px, 100% 100%;
+      border: 1px solid rgba(147, 197, 253, 0.28);
+      box-shadow:
+        0 12px 22px rgba(0, 0, 0, 0.5),
+        inset 0 0 18px rgba(2, 10, 22, 0.55);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .origami-face-back-y {
+      transform: rotateY(180deg) translateZ(0.4px);
+    }
+
+    .origami-face-back-x {
+      transform: rotateX(180deg) translateZ(0.4px);
+    }
+
+    /* Seamless 200% x 200% inner datasheet viewport shifted per quadrant */
+    .origami-viewport {
+      position: absolute;
+      width: 200%;
+      height: 200%;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .origami-vp-q1 { left: 0; top: 0; }
+    .origami-vp-q2 { left: -100%; top: 0; }
+    .origami-vp-q3 { left: 0; top: -100%; }
+    .origami-vp-q4 { left: -100%; top: -100%; }
+
+    /* =========================================================================
+       BLUEPRINT DATASHEET VISUAL UI (PRESERVED EXACTLY)
+       ========================================================================= */
+
     .dossier-sheet {
       position: relative;
+      width: 100%;
       height: 100%;
       display: flex;
       flex-direction: column;
@@ -247,42 +472,25 @@
       background-color: rgba(56, 189, 248, 0.16);
     }
 
-    /* Subtle blueprint scrollbar for long lore on narrow screens */
-    .dossier-lore-scroll {
-      scrollbar-width: thin;
-      scrollbar-color: rgba(147, 197, 253, 0.38) transparent;
-    }
-
-    .dossier-lore-scroll::-webkit-scrollbar {
-      width: 5px;
-    }
-
-    .dossier-lore-scroll::-webkit-scrollbar-track {
-      background: transparent;
-    }
-
-    .dossier-lore-scroll::-webkit-scrollbar-thumb {
-      background-color: rgba(147, 197, 253, 0.34);
-      border-radius: 9999px;
-    }
-
     /* Respect reduced-motion preferences */
     @media (prefers-reduced-motion: reduce) {
       .dossier-base,
       .dossier-overlay,
       .dossier-backdrop,
-      .dossier-scroll-wrap,
-      .dossier-sheet-clip {
+      .dossier-origami-wrap,
+      .dossier-flat-sheet,
+      .origami-q2,
+      .origami-q3,
+      .origami-q4,
+      .origami-q2 > .origami-face-front::after,
+      .origami-q3 > .origami-face-front::after,
+      .origami-q4 > .origami-face-front::after {
         transition-duration: 0.01ms !important;
         transition-delay: 0ms !important;
       }
 
-      .dossier-scroll-wrap {
-        transform: rotate(-1.15deg) !important;
-      }
-
-      .dossier-card:nth-child(even) .dossier-scroll-wrap {
-        transform: rotate(0.95deg) !important;
+      .dossier-overlay.is-open .dossier-origami-wrap {
+        transform: translate3d(0, 0, 0) scale(1) rotate(var(--tilt-open)) !important;
       }
     }
   </style>
@@ -844,7 +1052,70 @@
     }
 
     /**
-     * Generates the HTML markup for a Force Card with its unfolding archival paper dossier overlay.
+     * Builds the full Blueprint Datasheet markup.
+     * Used both for the 4-panel origami rig (static) and the seamless flat sheet (interactive/scrollable).
+     * @param {Object} force
+     * @param {Object} theme
+     * @param {boolean} isInteractiveFlat - True for the seamless top sheet; false for the 4 origami quadrant slices
+     * @returns {string}
+     */
+    function buildBlueprintSheetHTML(force, theme, isInteractiveFlat) {
+      const closeButtonAttrs = isInteractiveFlat
+        ? `data-close-dossier="${escapeHtml(force.id)}"`
+        : 'tabindex="-1" aria-hidden="true"';
+      const loreScrollClasses = isInteractiveFlat
+        ? 'dossier-lore-scroll flex-1 overflow-y-auto px-3.5 py-3'
+        : 'flex-1 overflow-hidden px-3.5 py-3';
+
+      return `
+        <div class="dossier-sheet">
+          <div class="dossier-inner-frame">
+            <!-- Blueprint Header Title Block -->
+            <div class="px-3.5 pt-3 pb-2.5 border-b border-sky-200/30 flex items-start justify-between gap-2 bg-sky-950/35 shrink-0">
+              <div class="min-w-0">
+                <div class="font-mono text-[10px] uppercase tracking-widest text-sky-200/75">
+                  Comstar datasheet
+                </div>
+                <h3 class="mt-0.5 font-display text-lg font-bold tracking-wider text-white uppercase leading-snug">
+                  ${escapeHtml(force.name)}
+                </h3>
+              </div>
+
+              <span class="dossier-stamp shrink-0 ${theme.stampClass || 'dossier-stamp-mercenary'}">
+                ${escapeHtml(force.faction)}
+              </span>
+            </div>
+
+            <!-- Printed Full Lore Body -->
+            <div class="${loreScrollClasses}">
+              <div class="font-mono text-[10px] uppercase tracking-widest text-sky-200/70 mb-2">
+                // Force Specification &amp; Historical Brief
+              </div>
+              <p class="text-[13px] text-sky-50/95 leading-[1.58] font-normal">
+                ${escapeHtml(force.lore)}
+              </p>
+            </div>
+
+            <!-- Blueprint Bottom Title Block / Close Strip -->
+            <div class="px-3.5 py-2.5 border-t border-sky-200/30 bg-sky-950/45 flex items-center justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                ${closeButtonAttrs}
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-sky-200/45 bg-sky-200/10 hover:bg-sky-200/20 text-[10px] font-mono font-semibold uppercase tracking-wider text-sky-50 transition-colors"
+              >
+                <span>Close</span>
+                <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    /**
+     * Generates the HTML markup for a Force Card with its 3D 4-panel Origami blueprint datasheet overlay.
      * @param {Object} force
      * @returns {string}
      */
@@ -891,6 +1162,10 @@
               .join('')
           : `<span class="text-xs font-mono text-tactical-muted">None assigned</span>`;
 
+      // Identical blueprint datasheet markup rendered into each quadrant's shifted 200%x200% viewport
+      const sheetStaticHTML = buildBlueprintSheetHTML(force, theme, false);
+      const sheetInteractiveHTML = buildBlueprintSheetHTML(force, theme, true);
+
       return `
         <div
           class="dossier-card ${isOpen ? 'dossier-active' : ''} relative flex flex-col h-full cursor-pointer select-none focus:outline-none group rounded-xl"
@@ -898,7 +1173,7 @@
           role="button"
           tabindex="0"
           aria-expanded="${isOpen ? 'true' : 'false'}"
-          aria-label="Open archival dossier for ${escapeHtml(force.name)}"
+          aria-label="Open archival datasheet for ${escapeHtml(force.name)}"
         >
           <!-- BASE CARD: Force Overview & Roster -->
           <article class="dossier-base relative flex flex-col flex-1 bg-tactical-surface border border-tactical-border group-hover:border-slate-500/80 group-focus-visible:border-amber-400 rounded-xl overflow-hidden shadow-lg shadow-black/25 transition-all duration-300">
@@ -965,59 +1240,73 @@
             </div>
           </article>
 
-          <!-- ROLLED BLUEPRINT CANVAS OVERLAY -->
+          <!-- 3D 4-PANEL ORIGAMI / MAP-FOLD BLUEPRINT DATASHEET OVERLAY -->
           <div class="dossier-overlay ${isOpen ? 'is-open' : ''}" aria-hidden="${isOpen ? 'false' : 'true'}">
             <div class="dossier-backdrop"></div>
 
             <div class="dossier-stage">
-              <div class="dossier-scroll-wrap">
-                <!-- Scroll Track holding the Clipped Blueprint Sheet -->
-                <div class="dossier-scroll-track">
-                  <div class="dossier-sheet-clip">
-                    <div class="dossier-sheet">
-                      <div class="dossier-inner-frame">
-                        <!-- Blueprint Header Title Block -->
-                        <div class="px-3.5 pt-3 pb-2.5 border-b border-sky-200/30 flex items-start justify-between gap-2 bg-sky-950/35">
-                          <div class="min-w-0">
-                            <div class="font-mono text-[10px] uppercase tracking-widest text-sky-200/75">
-                              Comstar datasheet
-                            </div>
-                            <h3 class="mt-0.5 font-display text-lg font-bold tracking-wider text-white uppercase leading-snug">
-                              ${escapeHtml(force.name)}
-                            </h3>
-                          </div>
+              <div class="dossier-origami-wrap">
+                <!-- Q1: Top-Left Anchor Panel -->
+                <div class="origami-q1">
+                  <div class="origami-face origami-face-front">
+                    <div class="origami-viewport origami-vp-q1">
+                      ${sheetStaticHTML}
+                    </div>
+                  </div>
+                  <div class="origami-face origami-face-back origami-face-back-y" aria-hidden="true"></div>
 
-                          <span class="dossier-stamp shrink-0 ${theme.stampClass || 'dossier-stamp-mercenary'}">
-                            ${escapeHtml(force.faction)}
-                          </span>
+                  <!-- Q2: Top-Right Panel (folds forward over Q1; reverse face acts as folded packet cover) -->
+                  <div class="origami-q2">
+                    <div class="origami-face origami-face-front" aria-hidden="true">
+                      <div class="origami-viewport origami-vp-q2">
+                        ${sheetStaticHTML}
+                      </div>
+                    </div>
+                    <div class="origami-face origami-face-back origami-face-back-y" aria-hidden="true">
+                      <div class="px-3 py-2 border border-sky-200/25 bg-sky-950/35 rounded-sm text-center">
+                        <div class="inline-block w-1.5 h-1.5 rotate-45 bg-sky-300/60 mb-1"></div>
+                        <div class="font-mono text-[9px] font-semibold uppercase tracking-[0.2em] text-sky-200/70 leading-tight">
+                          COMSTAR
                         </div>
-
-                        <!-- Printed Full Lore Body -->
-                        <div class="dossier-lore-scroll flex-1 overflow-y-auto px-3.5 py-3.5">
-                          <div class="font-mono text-[10px] uppercase tracking-widest text-sky-200/70 mb-2">
-                            // Force Specification &amp; Historical Brief
-                          </div>
-                          <p class="text-[13.5px] text-sky-50/95 leading-relaxed font-normal">
-                            ${escapeHtml(force.lore)}
-                          </p>
-                        </div>
-
-                        <!-- Blueprint Bottom Title Block / Close Strip -->
-                        <div class="px-3.5 py-2.5 border-t border-sky-200/30 bg-sky-950/45 flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            data-close-dossier="${escapeHtml(force.id)}"
-                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-sky-200/45 bg-sky-200/10 hover:bg-sky-200/20 text-[10px] font-mono font-semibold uppercase tracking-wider text-sky-50 transition-colors"
-                          >
-                            <span>Close</span>
-                            <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
-                              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-                            </svg>
-                          </button>
+                        <div class="font-mono text-[8px] uppercase tracking-[0.24em] text-sky-300/45 mt-0.5">
+                          // ARCHIVE
                         </div>
                       </div>
                     </div>
                   </div>
+
+                  <!-- Q3: Bottom-Left Panel (folds backward behind Q1) -->
+                  <div class="origami-q3">
+                    <div class="origami-face origami-face-front" aria-hidden="true">
+                      <div class="origami-viewport origami-vp-q3">
+                        ${sheetStaticHTML}
+                      </div>
+                    </div>
+                    <div class="origami-face origami-face-back origami-face-back-x" aria-hidden="true">
+                      <span class="font-mono text-[8px] uppercase tracking-[0.22em] text-sky-200/25">
+                        SEC // 03
+                      </span>
+                    </div>
+
+                    <!-- Q4: Bottom-Right Panel (nested in Q3; folds backward behind Q3) -->
+                    <div class="origami-q4">
+                      <div class="origami-face origami-face-front" aria-hidden="true">
+                        <div class="origami-viewport origami-vp-q4">
+                          ${sheetStaticHTML}
+                        </div>
+                      </div>
+                      <div class="origami-face origami-face-back origami-face-back-y" aria-hidden="true">
+                        <span class="font-mono text-[8px] uppercase tracking-[0.22em] text-sky-200/25">
+                          SEC // 04
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Seamless Un-Sliced Blueprint Sheet (fades in cleanly as final fold lands) -->
+                <div class="dossier-flat-sheet">
+                  ${sheetInteractiveHTML}
                 </div>
               </div>
             </div>
@@ -1064,7 +1353,8 @@
     }
 
     /**
-     * Toggles the rolled archival paper dossier open/closed in-place so the unspooling animation runs smoothly.
+     * Toggles the 3D 4-panel origami blueprint datasheet open/closed in-place.
+     * Randomizes the subtle desk angle on every open so cards feel organically placed.
      * @param {HTMLElement} cardEl
      * @param {boolean} [forceState] - Optional explicit open (true) or close (false) target state
      */
@@ -1079,6 +1369,15 @@
 
       if (willOpen) {
         state.openDossierIds.add(forceId);
+
+        const wrap = overlay.querySelector('.dossier-origami-wrap');
+        if (wrap) {
+          const sign = Math.random() < 0.5 ? -1 : 1;
+          const openAngle = sign * (0.35 + Math.random() * 0.85); // ±0.35° to ±1.20°
+          const closedAngle = openAngle + sign * 1.1;
+          wrap.style.setProperty('--tilt-open', `${openAngle.toFixed(2)}deg`);
+          wrap.style.setProperty('--tilt-closed', `${closedAngle.toFixed(2)}deg`);
+        }
       } else {
         state.openDossierIds.delete(forceId);
       }
@@ -1090,7 +1389,7 @@
     }
 
     /**
-     * Closes all currently open paper dossiers (used by Escape key).
+     * Closes all currently open paper datasheets (used by Escape key).
      */
     function closeAllDossiers() {
       if (!dom.forcesGrid || state.openDossierIds.size === 0) return;
@@ -1135,7 +1434,7 @@
           toggleDossier(cardEl);
         });
 
-        // Keyboard support (Enter / Space) for opening/folding focused cards
+        // Keyboard support (Enter / Space) for unfolding/folding focused cards
         dom.forcesGrid.addEventListener('keydown', (event) => {
           if (event.key !== 'Enter' && event.key !== ' ') return;
           const cardEl = event.target.closest('[data-dossier-card]');
@@ -1145,7 +1444,7 @@
         });
       }
 
-      // Escape key closes any open paper dossiers
+      // Escape key folds all open paper datasheets shut
       document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape') {
           closeAllDossiers();
