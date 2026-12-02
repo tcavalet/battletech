@@ -504,7 +504,6 @@
     <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-5 border-b border-tactical-border">
       <div>
         <div class="flex items-center gap-2.5">
-          <span class="inline-block w-2.5 h-2.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.75)]"></span>
           <h1 class="font-display text-2xl sm:text-3xl font-bold tracking-wider text-slate-50 uppercase">
             BATTLETECH <span class="text-amber-500">//</span> TRO: THIAGO'S SALVAGE BAY
           </h1>
@@ -1122,6 +1121,7 @@
     function buildForceCardHTML(force) {
       const theme = FACTION_THEMES[force.faction] || FACTION_THEMES.Mercenary;
       const isOpen = state.openDossierIds.has(force.id);
+      const rosterLabel = force.faction === 'Clan' ? 'Star Roster' : 'Lance Roster';
 
       // Build itemized BattleMech roster rows
       const mechsHTML = (force.mechs || [])
@@ -1215,7 +1215,7 @@
               <div class="mt-4 pt-4 border-t border-tactical-border/80">
                 <div class="flex items-center justify-between mb-2.5">
                   <h3 class="font-mono text-[11px] font-semibold uppercase tracking-widest text-tactical-muted">
-                    BattleMech Roster (${force.mechs ? force.mechs.length : 0})
+                      ${rosterLabel} (${force.mechs ? force.mechs.length : 0})
                   </h3>
                   <span class="font-mono text-[10px] uppercase tracking-wider text-tactical-muted">
                     Class / PV
